@@ -1,4 +1,3 @@
-const { findOne } = require("../../Models/Cart");
 const Coupon = require("../../Models/coupon");
 
 async function fetchCouponDetails(req, res) {

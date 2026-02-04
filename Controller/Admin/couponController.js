@@ -1,4 +1,3 @@
-const { findByIdAndDelete } = require("../../Models/admin");
 const Coupon = require("../../Models/coupon");
 
 async function addCoupon(req, res) {

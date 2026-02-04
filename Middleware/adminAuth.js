@@ -1,6 +1,6 @@
 const jwt = require("jsonwebtoken");
 require("dotenv").config();
-const generateAccessToken = require("../utils/genarateAccessToken");
+const generateAccessToken = require("../utils/generateAccessToken");
 const Admin = require("../Models/admin");
 
 const jwtVerification = async (req, res, next) => {
@@ -41,10 +41,11 @@ const jwtVerification = async (req, res, next) => {
       
       const newAccessToken = generateAccessToken(adminData._id);
 
+      const isProduction = process.env.NODE_ENV === "production";
       
       res.cookie("adminAccessToken", newAccessToken, {
         httpOnly: true,
-        secure: false,
+        secure: isProduction,
         sameSite: "Strict",
         maxAge: 15 * 60 * 1000,
       });

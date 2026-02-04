@@ -84,7 +84,7 @@ async function fetchSalesReport(req, res) {
     }, 0);
 
     res.status(200).json({
-      sucess: true,
+      success: true,
       orders,
       totalSales,
       currentPage: page,

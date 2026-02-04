@@ -6,8 +6,14 @@ const Wallet = require("../../Models/wallet");
 const calculateRefundAmount = require("../../utils/calculateRefundAmount");
 const { refundAmounttoWallet } = require("../../utils/refundAmounttoWallet");
 const product = require("../../Models/product");
+const logger = require("../../utils/logger");
+const { sendError } = require("../../utils/responseHelper");
+const mongoose = require("mongoose");
 
 async function createOrder(req, res) {
+  const session = await mongoose.startSession();
+  session.startTransaction();
+
   try {
     const {
       user,
@@ -38,8 +44,9 @@ async function createOrder(req, res) {
         });
       }
     });
+    
     //creating order collection document
-    const order = await Order.create({
+    const order = await Order.create([{
       user,
       order_items: products,
       order_status: "Pending",
@@ -50,64 +57,84 @@ async function createOrder(req, res) {
       payment_method,
       total_price_with_discount: total_price_with_discount,
       shipping_fee: 0,
-    });
-    await order.save();
+    }], { session });
+    const createdOrder = order[0];
 
-    const cart = await Cart.findById(cart_id);
+    const cart = await Cart.findById(cart_id).session(session);
+    if (!cart) {
+      await session.abortTransaction();
+      return sendError(res, 404, "Cart not found");
+    }
 
     //filtering and removing the ordered item in the specific size from the cart
     const updatedCartItems = cart.items.filter((cartItem) => {
-      return !order.order_items.some(
+      return !createdOrder.order_items.some(
         (orderItem) =>
           orderItem.product.equals(cartItem.productId) &&
           orderItem.size === cartItem.size
       );
     });
     cart.items = updatedCartItems;
-    await cart.save();
-    manageProductQty(order.order_items);
+    await cart.save({ session });
+    
+    // Update product quantities
+    await manageProductQty(createdOrder.order_items, session);
 
     if (payment_method == "wallet") {
-      let myWallet = await Wallet.findOne({ user: user });
+      let myWallet = await Wallet.findOne({ user: user }).session(session);
       if (!myWallet) {
-        return res.status(404).json({ message: "unable to find your wallet" });
+        await session.abortTransaction();
+        return sendError(res, 404, "Unable to find your wallet");
       }
       myWallet.balance -= total_price_with_discount;
       const transactions = {
-        order_id: order._id,
+        order_id: createdOrder._id,
         transaction_date: new Date(),
         transaction_type: "debit",
         transaction_status: "completed",
         amount: total_price_with_discount,
       };
       myWallet.transactions.push(transactions);
-
-      await myWallet.save();
+      await myWallet.save({ session });
     }
 
+    await session.commitTransaction();
     return res
       .status(201)
-      .json({ success: true, message: "Order Placed", order });
+      .json({ success: true, message: "Order Placed", order: createdOrder });
   } catch (err) {
-    console.log(err);
+    await session.abortTransaction();
+    logger.error("Error creating order", err);
+    return sendError(res, 500, "Failed to create order. Please try again.");
+  } finally {
+    session.endSession();
   }
 }
 
-async function manageProductQty(order_items) {
+async function manageProductQty(order_items, session = null) {
   for (const item of order_items) {
     try {
-      const product = await Product.findById(item.product);
+      const product = await Product.findById(item.product).session(session);
+      if (!product) {
+        logger.warn(`Product ${item.product} not found`);
+        continue;
+      }
       const sizeObject = product.sizes.find((size) => size.size === item.size);
 
       if (sizeObject) {
         sizeObject.stock -= item.qty;
         product.totalStock -= item.qty;
-        await product.save();
+        if (session) {
+          await product.save({ session });
+        } else {
+          await product.save();
+        }
       } else {
-        console.warn(`Size ${item.size} not found for product ${product._id}`);
+        logger.warn(`Size ${item.size} not found for product ${product._id}`);
       }
     } catch (error) {
-      console.error(`Error fetching product ${item.product}:`, error);
+      logger.error(`Error updating product ${item.product} quantity`, error);
+      throw error;
     }
   }
 }
@@ -167,7 +194,8 @@ async function fetchOrders(req, res) {
       totalOrders,
     });
   } catch (err) {
-    console.log(err);
+    logger.error("Error fetching orders", err);
+    return sendError(res, 500, "Failed to fetch orders. Please try again.");
   }
 }
 
@@ -185,9 +213,10 @@ async function fetchOrderDetails(req, res) {
     }
     return res
       .status(200)
-      .json({ success: true, message: "Details fetched succesfully", order });
+      .json({ success: true, message: "Details fetched successfully", order });
   } catch (err) {
-    console.log(err);
+    logger.error("Error fetching order details", err);
+    return sendError(res, 500, "Failed to fetch order details. Please try again.");
   }
 }
 
@@ -234,9 +263,8 @@ async function cancelOrder(req, res) {
       message: "Your order has been successfully cancelled ",
     });
   } catch (err) {
-    console.log(err);
-    a;
-    res.status(500).json({ success: false, message: "Server error" });
+    logger.error("Error cancelling order", err);
+    return sendError(res, 500, "Failed to cancel order. Please try again.");
   }
 }
 
@@ -272,7 +300,8 @@ async function registerReturnReq(req, res) {
       .status(200)
       .json({ message: "Return request registered successfully" });
   } catch (err) {
-    console.log(err);
+    logger.error("Error registering return request", err);
+    return sendError(res, 500, "Failed to register return request. Please try again.");
   }
 }
 
@@ -300,8 +329,8 @@ async function downloadInvoice(req, res) {
 
     pdfDoc.end();
   } catch (err) {
-    console.error("Error generating invoice PDF:", err);
-    res.status(500).send("Error generating invoice PDF");
+    logger.error("Error generating invoice PDF", err);
+    return sendError(res, 500, "Failed to generate invoice. Please try again.");
   }
 }
 
@@ -500,10 +529,10 @@ async function finishPayment(req, res) {
     // Save the updated order
     await orderData.save();
 
-    res.status(200).json({ message: "Payment Successfull" });
+    res.status(200).json({ message: "Payment Successful" });
   } catch (err) {
-    console.error(err);
-    res.status(500).json({ message: "An error occurred" });
+    logger.error("Error finishing payment", err);
+    return sendError(res, 500, "Failed to process payment. Please try again.");
   }
 }
 

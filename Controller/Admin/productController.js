@@ -1,5 +1,6 @@
-const bcrypt = require("bcrypt");
 const Product = require("../../Models/product");
+const logger = require("../../utils/logger");
+const { sendError } = require("../../utils/responseHelper");
 
 async function addProduct(req, res) {
   try {
@@ -47,7 +48,8 @@ async function addProduct(req, res) {
       .status(201)
       .json({ success: true, message: "Product added Successfully" });
   } catch (err) {
-    console.log(err);
+    logger.error("Error adding product", err);
+    return sendError(res, 500, "Failed to add product. Please try again.");
   }
 }
 
@@ -85,7 +87,8 @@ async function fetchProducts(req, res) {
       totalProducts,
     });
   } catch (err) {
-    console.log(err);
+    logger.error("Error fetching products", err);
+    return sendError(res, 500, "Failed to fetch products. Please try again.");
   }
 }
 
@@ -134,15 +137,15 @@ async function editProduct(req, res) {
         .status(400)
         .json({ success: false, message: "Unable to update the product" });
     }
-    return res.status(200).json({ success: false, message: "Product Updated" });
+    return res.status(200).json({ success: true, message: "Product Updated" });
   } catch (err) {
-    console.log(err);
+    logger.error("Error editing product", err);
+    return sendError(res, 500, "Failed to update product. Please try again.");
   }
 }
 async function toggleProduct(req, res) {
   try {
     const { _id, isActive } = req.body;
-    console.log("_id======>", _id, "isActive=====>", isActive);
 
     const updateData = await Product.findByIdAndUpdate(
       { _id },
@@ -164,7 +167,8 @@ async function toggleProduct(req, res) {
       return res.status(200).json({ message: "Product Unlisted" });
     }
   } catch (err) {
-    console.log(err);
+    logger.error("Error toggling product status", err);
+    return sendError(res, 500, "Failed to toggle product status. Please try again.");
   }
 }
 

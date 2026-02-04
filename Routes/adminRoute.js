@@ -1,5 +1,4 @@
 const express = require("express");
-``;
 const Admin = require("../Models/admin");
 const adminRoute = express.Router();
 

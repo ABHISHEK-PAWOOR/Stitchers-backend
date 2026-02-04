@@ -1,4 +1,3 @@
-const { status } = require("express/lib/response");
 const mongoose = require("mongoose");
 
 const order_schema = new mongoose.Schema({
@@ -105,7 +104,6 @@ const order_schema = new mongoose.Schema({
     type: Number,
     default: 0,
     min: [0, "Discount cannot be negative"],
-    default: 0,
   },
   coupon_discount: {
     type: Number,

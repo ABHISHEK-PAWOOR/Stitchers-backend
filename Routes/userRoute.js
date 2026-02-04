@@ -1,5 +1,4 @@
 const express = require("express");
-``;
 const User = require("../Models/UserModel");
 const userRoute = express.Router();
 
@@ -18,11 +17,12 @@ const bannerController = require("../Controller/User/bannerController");
 //authentications
 const userAuth = require("../Middleware/userAuth");
 const checkStockAvailability = require("../Middleware/checkStockAvailability");
+const { validateRegister, validateLogin, validateOrder } = require("../Middleware/validateInput");
 
 // user controller routes
 userRoute.post("/sendotp", userController.sendOtp);
-userRoute.post("/register", userAuth.verifyOtp, userController.register);
-userRoute.post("/login", userController.login);
+userRoute.post("/register", userAuth.verifyOtp, validateRegister, userController.register);
+userRoute.post("/login", validateLogin, userController.login);
 userRoute.post("/googleAuth", userController.googleAuth);
 userRoute.post(
   "/edit",
@@ -121,21 +121,16 @@ userRoute.post(
   "/order",
   userAuth.jwtVerification,
   userAuth.checkUserBlocked,
+  validateOrder,
   checkStockAvailability,
   orderController.createOrder
 );
 userRoute.get("/orders/:_id", orderController.fetchOrders);
 userRoute.get("/order/:id", orderController.fetchOrderDetails);
-// userRoute.patch(
-//   "/order/return/:order_id",
-//   userAuth.jwtVerification,
-//   userAuth.checkUserBlocked,
-//   orderController.returnOrder
-// );
 userRoute.put(
   "/order/cancel/:order_id/:item_id",
-  // userAuth.jwtVerification,
-  // userAuth.checkUserBlocked,
+  userAuth.jwtVerification,
+  userAuth.checkUserBlocked,
   orderController.cancelOrder
 );
 //return request
@@ -146,8 +141,6 @@ userRoute.patch("/order/finish-payment", orderController.finishPayment);
 //wishlist controller routes
 userRoute.post(
   "/wishlist/add",
-  userAuth.jwtVerification,
-  userAuth.checkUserBlocked,
   userAuth.jwtVerification,
   userAuth.checkUserBlocked,
   wishlistController.addTOWishlist

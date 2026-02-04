@@ -1,6 +1,8 @@
 const Cart = require("../../Models/Cart");
 const calculateProductOfferinCart = require("../../utils/calculateProductOfferinCart");
-const { login } = require("./userController");
+const logger = require("../../utils/logger");
+const { sendError } = require("../../utils/responseHelper");
+
 async function addToCart(req, res) {
   try {
     const { userId, product } = req.body;
@@ -70,7 +72,8 @@ async function addToCart(req, res) {
         .json({ success: true, message: "Cart updated successfully!" });
     }
   } catch (err) {
-    console.log(err);
+    logger.error("Error adding to cart", err);
+    return sendError(res, 500, "Failed to add item to cart. Please try again.");
   }
 }
 async function fetchCart(req, res) {
@@ -99,7 +102,12 @@ async function fetchCart(req, res) {
       (item) => item.productId?.isActive
     );
 
-    // Process each item
+    // Calculate offers for each item first
+    cartItems.items.forEach((item) => {
+      calculateProductOfferinCart(item);
+    });
+
+    // Process each item after offers are calculated
     cartItems.items.forEach((item) => {
       const product = item.productId;
       const sizeData = product?.sizes?.find((s) => s.size === item.size);
@@ -108,16 +116,12 @@ async function fetchCart(req, res) {
         if (item.qty > sizeData.stock) {
           item.qty = sizeData.stock;
         }
-        item.totalProductPrice = item.qty * item.discountedAmount;
+        // Use discountedAmount which is now calculated, or fallback to salePrice
+        item.totalProductPrice = item.qty * (item.discountedAmount || item.salePrice);
       }
       if (item.qty === 0 && sizeData?.stock > 1) {
         item.qty = 1;
       }
-    });
-
-    // Calculate offers for each item
-    cartItems.items.forEach((item) => {
-      calculateProductOfferinCart(item);
     });
 
     // Calculate total cart price and discount
@@ -139,8 +143,8 @@ async function fetchCart(req, res) {
       cartItems,
     });
   } catch (err) {
-    console.log(err);
-    res.status(500).json({ success: false, message: "Server error" });
+    logger.error("Error fetching cart", err);
+    return sendError(res, 500, "Failed to fetch cart. Please try again.");
   }
 }
 
@@ -184,7 +188,8 @@ async function plusCartItem(req, res) {
     await cart.save();
     return res.status(200).json({ success: true, message: "Qty + 1" });
   } catch (err) {
-    console.log(err);
+    logger.error("Error updating cart item quantity", err);
+    return sendError(res, 500, "Failed to update quantity. Please try again.");
   }
 }
 
@@ -210,7 +215,8 @@ async function minusCartItem(req, res) {
     await cart.save();
     return res.status(200).json({ success: true, message: "Qty - 1" });
   } catch (err) {
-    console.log(err);
+    logger.error("Error decreasing cart item quantity", err);
+    return sendError(res, 500, "Failed to update quantity. Please try again.");
   }
 }
 async function removeCartItem(req, res) {
@@ -231,7 +237,8 @@ async function removeCartItem(req, res) {
     await cart.save();
     return res.status(200).json({ success: true, message: "Item removed" });
   } catch (err) {
-    console.log(err);
+    logger.error("Error removing cart item", err);
+    return sendError(res, 500, "Failed to remove item. Please try again.");
   }
 }
 
@@ -261,8 +268,8 @@ async function fetchSize(req, res) {
       .status(200)
       .json({ success: false, message: "Item is not in the cart" });
   } catch (err) {
-    console.error("Error in fetchSize:", err);
-    res.status(500).json({ success: false, message: "Error fetching size" });
+    logger.error("Error in fetchSize", err);
+    return sendError(res, 500, "Error fetching size. Please try again.");
   }
 }
 

@@ -7,11 +7,12 @@ const bcrypt = require("bcrypt");
 const { mailSender } = require("../../utils/nodeMailer");
 const otpEmailTemplate = require("../../utils/emailTemplate");
 //functions
-const generateAccessToken = require("../../utils/genarateAccessToken");
-const generateRefreshToken = require("../../utils/genarateRefreshToken");
-const { status } = require("express/lib/response");
+const generateAccessToken = require("../../utils/generateAccessToken");
+const generateRefreshToken = require("../../utils/generateRefreshToken");
 const Wallet = require("../../Models/wallet");
 const { inserMoneytoWallet } = require("../../utils/insertMoneytoWallet");
+const logger = require("../../utils/logger");
+const { sendError } = require("../../utils/responseHelper");
 
 const sendOtp = async (req, res) => {
   try {
@@ -35,7 +36,8 @@ const sendOtp = async (req, res) => {
       .status(200)
       .json({ success: true, message: "OTP Send Successfully", otp });
   } catch (err) {
-    console.log(err);
+    logger.error("Error sending OTP", err);
+    return sendError(res, 500, "Failed to send OTP. Please try again.");
   }
 };
 
@@ -55,11 +57,12 @@ const register = async (req, res) => {
       referalCode,
     });
     return res.status(200).json({
-      success: false,
-      message: "Your are Registereed to Stitchers,Welcome",
+      success: true,
+      message: "You are Registered to Stitchers, Welcome",
     });
   } catch (err) {
-    console.log(err);
+    logger.error("Error registering user", err);
+    return sendError(res, 500, "Failed to register. Please try again.");
   }
 };
 
@@ -88,7 +91,8 @@ async function forgetPassword(req, res) {
       .status(200)
       .json({ success: true, message: "OTP Send Successfully", otp });
   } catch (err) {
-    console.log(err);
+    logger.error("Error in forget password", err);
+    return sendError(res, 500, "Failed to send OTP. Please try again.");
   }
 }
 
@@ -109,7 +113,8 @@ async function forgotPasswordOtpVerification(req, res) {
       _id: userData._id,
     });
   } catch (err) {
-    console.log();
+    logger.error("Error in forgot password OTP verification", err);
+    return sendError(res, 500, "Failed to verify OTP. Please try again.");
   }
 }
 
@@ -171,16 +176,18 @@ const login = async (req, res) => {
       const accessToken = generateAccessToken(userData._id);
       const refreshToken = generateRefreshToken(userData._id);
 
+      const isProduction = process.env.NODE_ENV === "production";
+
       res.cookie("accessToken", accessToken, {
         httpOnly: true,
-        secure: false,
+        secure: isProduction,
         sameSite: "Strict",
         maxAge: 15 * 60 * 1000, // 15 minutes expiration for access token
       });
 
       res.cookie("refreshToken", refreshToken, {
         httpOnly: true,
-        secure: false,
+        secure: isProduction,
         sameSite: "Strict",
         maxAge: 7 * 24 * 60 * 60 * 1000, // 7 days expiration for refresh token
       });
@@ -196,11 +203,8 @@ const login = async (req, res) => {
       message: "Invalid credentials",
     });
   } catch (err) {
-    console.error("Unexpected error during login:", err);
-    return res.status(500).json({
-      success: false,
-      message: "Internal server error. Please try again later.",
-    });
+    logger.error("Unexpected error during login", err);
+    return sendError(res, 500, "Internal server error. Please try again later.");
   }
 };
 
@@ -242,8 +246,8 @@ const googleAuth = async (req, res) => {
       });
     }
   } catch (err) {
-    console.log(err);
-    return res.status(500).json({ success: false, message: "Server Error" });
+    logger.error("Error in Google authentication", err);
+    return sendError(res, 500, "Server Error. Please try again.");
   }
 };
 async function editUser(req, res) {
@@ -263,7 +267,8 @@ async function editUser(req, res) {
       .status(200)
       .json({ success: true, message: "Profile Updated", update });
   } catch (err) {
-    console.log(err);
+    logger.error("Error editing user", err);
+    return sendError(res, 500, "Failed to update profile. Please try again.");
   }
 }
 async function changePassword(req, res) {
@@ -293,7 +298,8 @@ async function changePassword(req, res) {
       .status(200)
       .json({ success: true, message: "Password Changed successfully" });
   } catch (err) {
-    console.log(err);
+    logger.error("Error changing password", err);
+    return sendError(res, 500, "Failed to change password. Please try again.");
   }
 }
 
@@ -328,7 +334,8 @@ async function referal(req, res) {
       updatedUser,
     });
   } catch (err) {
-    console.log(err);
+    logger.error("Error processing referral", err);
+    return sendError(res, 500, "Failed to process referral. Please try again.");
   }
 }
 
@@ -340,13 +347,17 @@ async function skipReferal(req, res) {
       { usedReferral: true },
       { new: true }
     );
+    if (!updatedUser) {
+      return sendError(res, 404, "User not found");
+    }
     updatedUser.password = undefined;
     return res.status(200).json({
       success: true,
       updatedUser,
     });
   } catch (err) {
-    console.log(err);
+    logger.error("Error skipping referral", err);
+    return sendError(res, 500, "Failed to skip referral. Please try again.");
   }
 }
 

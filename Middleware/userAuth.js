@@ -2,7 +2,7 @@ require("dotenv").config();
 const otpSchema = require("../Models/otpStore");
 const User = require("../Models/UserModel")
 const jwt = require("jsonwebtoken");
-const generateAccessToken = require("../utils/genarateAccessToken");
+const generateAccessToken = require("../utils/generateAccessToken");
 
 
 const verifyOtp = async (req, res, next) => {
@@ -85,11 +85,11 @@ const jwtVerification = async (req, res, next) => {
    
       const newAccessToken = generateAccessToken(user._id);
 
-      
+      const isProduction = process.env.NODE_ENV === "production";
     
       res.cookie("accessToken", newAccessToken, {
         httpOnly: true,
-        secure: false, 
+        secure: isProduction, 
         sameSite: "Strict",
         maxAge: 15 * 60 * 1000, 
       });

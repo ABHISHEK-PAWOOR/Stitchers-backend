@@ -1,11 +1,13 @@
 const bcrypt = require("bcrypt");
 const Admin = require("../../Models/admin");
-const generateAccessToken = require("../../utils/genarateAccessToken");
-const generateRefreshToken = require("../../utils/genarateRefreshToken");
+const generateAccessToken = require("../../utils/generateAccessToken");
+const generateRefreshToken = require("../../utils/generateRefreshToken");
+const logger = require("../../utils/logger");
+const { sendError } = require("../../utils/responseHelper");
 
 async function createAdmin(req, res) {
   try {
-    const adminPassword = "admin";
+    const adminPassword = process.env.ADMIN_DEFAULT_PASSWORD || "admin";
     const hashedPassword = await bcrypt.hash(adminPassword, 10);
 
     const admin = await Admin.create({
@@ -14,9 +16,14 @@ async function createAdmin(req, res) {
       role: "admin",
     });
 
-    console.log("Admin user created successfully!");
+    logger.info("Admin user created successfully");
+    return res.status(201).json({
+      success: true,
+      message: "Admin user created successfully",
+    });
   } catch (error) {
-    console.error("Error creating admin user:", error);
+    logger.error("Error creating admin user", error);
+    return sendError(res, 500, "Failed to create admin user", error);
   }
 }
 
@@ -47,16 +54,18 @@ async function login(req, res) {
     const accessToken = generateAccessToken(adminData._id);
     const refreshToken = generateRefreshToken(adminData._id);
 
+    const isProduction = process.env.NODE_ENV === "production";
+
     res.cookie("adminAccessToken", accessToken, {
       httpOnly: true,
-      secure: false,
+      secure: isProduction,
       sameSite: "Strict",
       maxAge: 15 * 60 * 1000,
     });
 
     res.cookie("adminRefreshToken", refreshToken, {
       httpOnly: true,
-      secure: false,
+      secure: isProduction,
       sameSite: "Strict",
       maxAge: 7 * 24 * 60 * 60 * 1000,
     });
@@ -67,11 +76,8 @@ async function login(req, res) {
       adminData,
     });
   } catch (err) {
-    console.error("Unexpected error during login:", err);
-    return res.status(500).json({
-      success: false,
-      message: "Internal server error. Please try again later.",
-    });
+    logger.error("Unexpected error during admin login", err);
+    return sendError(res, 500, "Internal server error. Please try again later.");
   }
 }
 

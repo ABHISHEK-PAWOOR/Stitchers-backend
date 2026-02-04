@@ -1,14 +1,40 @@
 require("dotenv").config();
 const express = require("express");
 const cookieParser = require("cookie-parser");
-
-require("dotenv").config();
 const mongoose = require("mongoose");
 const cors = require("cors");
 const app = express();
 const path = require("path");
 
+// Validate required environment variables
+const requiredEnvVars = [
+  "DATABASE_ORIGIN",
+  "BACKEND_PORT",
+  "FRONTEND_ORIGIN",
+  "ACCESS_TOKEN_KEY",
+  "REFRESH_TOKEN_KEY",
+  "EMAIL_SENDER",
+  "APP_PASSWORD",
+];
+
+const missingEnvVars = requiredEnvVars.filter((varName) => !process.env[varName]);
+
+if (missingEnvVars.length > 0) {
+  console.error("❌ Missing required environment variables:");
+  missingEnvVars.forEach((varName) => {
+    console.error(`   - ${varName}`);
+  });
+  console.error("\nPlease set these variables in your .env file.");
+  process.exit(1);
+}
+
+console.log("✅ All required environment variables are set.");
+
 app.use(express.json());
+
+// Request logging middleware
+const requestLogger = require("./Middleware/requestLogger");
+app.use(requestLogger);
 
 app.use(
   cors({
@@ -25,9 +51,11 @@ const connectToDB = async () => {
       useNewUrlParser: true,
       useUnifiedTopology: true,
     });
-    console.log("Connected to the database successfully!");
+    const logger = require("./utils/logger");
+    logger.info("Connected to the database successfully!");
   } catch (err) {
-    console.error("Failed to connect to the database:", err.message);
+    const logger = require("./utils/logger");
+    logger.error("Failed to connect to the database", err);
   }
 };
 
@@ -38,7 +66,11 @@ const adminRoute = require("./Routes/adminRoute");
 
 app.use("/user", userRoute);
 app.use("/admin", adminRoute);
+app.use("/health",(req,res)=>{
+  return res.send("All Good Captain!")
+});
 
 app.listen(process.env.BACKEND_PORT, () => {
-  console.log(`App running on ${process.env.BACKEND_PORT}`);
+  const logger = require("./utils/logger");
+  logger.info(`App running on port ${process.env.BACKEND_PORT}`);
 });
